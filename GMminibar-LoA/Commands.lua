@@ -1218,8 +1218,8 @@ A:On('PLAYER_LOGIN',function()
 end)
 A:On('PLAYER_LOGIN',function()GMMPandaDB.coinRequest81=nil end)
 
--- Native language selection is authoritative. Some 5.4.8 clients deliver
--- Latin keystrokes even when the focused chat box reports KOREAN.
+-- Native language can be stale. Some 18414 clients deliver Latin keys in Korean mode, or report
+-- ROMAN after a language switch. Only compose single-key edits in chat.
 do
  local initial={'r','R','s','e','E','f','a','q','Q','t','T','d','w','W','c','z','x','v','g'}
  local vowel={'k','o','i','O','j','p','u','P','h','hk','ho','hl','y','n','nj','np','nl','b','m','ml','l'}
@@ -1269,6 +1269,36 @@ do
   end
   return text,''
  end
+ -- Keep the existing English reload and minibar commands usable even
+ -- if the edit box opens in Korean. Match only the complete command.
+ local commands={}
+ for _,word in ipairs({'reload','gmkr','gmbar','gmminibar','gmmop','gmcmd'}) do
+  commands['/'..compose(word)]='/'..word
+ end
+ local button,active,mode,observed,press,lastChange,held,lastRelease
+ local function native(e)
+  local lang=e.GetInputLanguage and e:GetInputLanguage()
+  if lang=='KOREAN' or lang=='ROMAN' then return lang end
+ end
+ local function other(lang)return lang=='KOREAN' and 'ROMAN' or 'KOREAN'end
+ local function display()
+  local label=mode=='KOREAN' and '한' or '영'
+  button:SetText(active and label or '한/영')
+  local b=active and active.gmmLanguageButton
+  if b and b.SetText then b:SetText(label) end
+ end
+ local function sync(e)
+  local lang=native(e)
+  if lang and lang~=observed then
+   observed=lang;mode=lang;lastChange=GetTime();display()
+  end
+ end
+ local function selectMode(e,want,request)
+  if e~=active or not e:HasFocus()then return end
+  press=nil;lastChange=GetTime()
+  if request and native(e)~=want and e.ToggleInputLanguage then e:ToggleInputLanguage()end
+  observed=native(e);mode=want;display()
+ end
  local function hook(box)
   if not box or box.gmmKorean then return end
   box.gmmKorean=true
@@ -1281,14 +1311,24 @@ do
    local s=e:GetText()
    if s==prev then return end
    local old=prev;prev=s
-   if not user or not e:HasFocus() or not e.GetInputLanguage or e:GetInputLanguage()~='KOREAN' or s:match('^%s*[/%.!]') or
-     (e.IsInIMECompositionMode and e:IsInIMECompositionMode()) then return end
+   if not user or not e:HasFocus() or e~=active then return end
+   sync(e)
+   if e.IsInIMECompositionMode and e:IsInIMECompositionMode() then return end
+   -- Some keyboards send no modifier events to a focused chat box.
+   -- Two grave accents switch modes without sending the current draft.
+   if old:sub(-1)=='`' and s==old..'`' then
+    prev=old:sub(1,-2);busy=true;e:SetText(prev);e:SetCursorPosition(#prev);busy=false
+    selectMode(e,other(mode),true)
+    return
+   end
+   if mode~='KOREAN' or s:match('^%s*[%.!]') then return end
    local result
    if #s==#old+1 and s:sub(1,-2)==old and s:match('[A-Za-z]$') then
     local prefix,keys=splitLast(old)
     local k=s:sub(-1)
     if IsShiftKeyDown then k=IsShiftKeyDown() and k:upper() or k:lower() end
     result=prefix..compose(keys..k)
+    result=commands[result] or result
    elseif #old-#s==3 and s==old:sub(1,-4) then
     local prefix,keys=splitLast(old)
     if #keys<2 then return end
@@ -1298,11 +1338,6 @@ do
    prev=result;busy=true;e:SetText(result);e:SetCursorPosition(#result);busy=false
   end)
  end
- local button
- local function display(box)
-  local lang=box and box.GetInputLanguage and box:GetInputLanguage()
-  button:SetText(lang=='KOREAN' and '한' or lang=='ROMAN' and '영' or '한/영')
- end
  local function toggle()
   local box=ChatEdit_GetActiveWindow and ChatEdit_GetActiveWindow()
   if not box or not box:HasFocus() then
@@ -1311,14 +1346,10 @@ do
    if not box then return end
    ChatEdit_ActivateChat(box)
   end
-  if box:HasFocus() and box.ToggleInputLanguage then
-   box:ToggleInputLanguage()
-   display(box)
-  end
+  if box==active then sync(box);selectMode(box,other(mode),true)end
  end
  -- Only observe keys while a Blizzard chat edit box has focus. No global
  -- bindings: right Alt still works for movement and action-bar shortcuts.
- local active,press,lastChange
  local function modified()
   return IsShiftKeyDown() or IsControlKeyDown() or (IsLeftAltKeyDown and IsLeftAltKeyDown())
  end
@@ -1330,26 +1361,36 @@ do
   A:After(0,function()
    if press~=p then return end
    press=nil
-   if e~=active or not e:HasFocus() or not e.ToggleInputLanguage then return end
-   if e:GetInputLanguage()==p.lang then e:ToggleInputLanguage() end
-   display(e)
+   if e~=active or not e:HasFocus() then return end
+   selectMode(e,other(p.lang),true)
   end)
  end
  local function languageKey(e,key,down)
   if not e or e~=active or not e:HasFocus() then return end
-  if key~='RALT' and key~='HANGUL' and key~='KANJI_HANGUL' and key~='LANG1' then
+  if key~='RALT' and key~='HANGUL' and key~='KANJI_HANGUL' and key~='LANG1' and key~='HANGEUL' and key~='VK_HANGUL' then
    if down and press and not press.queued then press=nil end
    return
   end
-  if not down then finish(e);return end
+  if not down then
+   -- Some keyboard layouts deliver only the release. A cancelled chord
+   -- or a key already held on focus must not be interpreted as a tap.
+   local now=GetTime()
+   if not held and not press and not modified() and (not lastChange or now-lastChange>=.12)
+     and (not lastRelease or now-lastRelease>=.12) then
+    press={lang=mode}
+   end
+   lastRelease=now;held=nil;finish(e);return
+  end
+  if key=='RALT' then
+   if held then return end
+   held=true
+  end
   if press or modified() or (lastChange and GetTime()-lastChange<.06) then return end
-  local lang=e:GetInputLanguage()
-  if lang~='KOREAN' and lang~='ROMAN' then return end
-  press={lang=lang}
+  press={lang=mode}
   if key~='RALT' then finish(e) end
  end
  A:On('MODIFIER_STATE_CHANGED',function(key,state)
-  if active and key=='RALT' then languageKey(active,key,state==1 or state=='1' or state==true) end
+  if active then languageKey(active,key,state==1 or state=='1' or state==true) end
  end)
  -- Some 5.4.8 clients omit modifier events while an EditBox has focus.
  -- Observe just the right Alt state, only for the lifetime of that focus.
@@ -1359,8 +1400,9 @@ do
   monitor:Hide()
   monitor:SetScript('OnUpdate',function(f)
    if not active or not active:HasFocus() then f:Hide();return end
+   sync(active)
    local right=not not IsRightAltKeyDown()
-   if right~=wasRight then
+   if right~=wasRight or (held and press and not press.queued and not right) then
     wasRight=right
     languageKey(active,'RALT',right)
    end
@@ -1370,18 +1412,32 @@ do
   if not box or box.gmmLanguageWatch then return end
   box.gmmLanguageWatch=true
   hook(box)
+  local name=box.GetName and box:GetName()
+  local langButton=name and _G[name..'Language']
+  if langButton then
+   box.gmmLanguageButton=langButton
+   local want
+   langButton:HookScript('PreClick',function()
+    if active==box then sync(box);want=other(mode) end
+   end)
+   langButton:HookScript('PostClick',function()
+    if want then selectMode(box,want,false);want=nil end
+   end)
+  end
   local function gained(e)
-   active=e;press=nil;lastChange=nil;display(e)
-   if monitor then wasRight=not not IsRightAltKeyDown();monitor:Show() end
+   active=e;press=nil;lastChange=nil;lastRelease=nil
+   local lang=native(e)
+   if not mode or lang~=observed then mode=lang or mode or 'ROMAN' end
+   observed=lang;display()
+   held=nil
+   if monitor then wasRight=not not IsRightAltKeyDown();held=wasRight;monitor:Show() end
   end
   box:HookScript('OnEditFocusGained',gained)
   box:HookScript('OnInputLanguageChanged',function(e)
-   if e:HasFocus() then
-    lastChange=GetTime();press=nil;display(e)
-   end
+   if active==e and e:HasFocus() then sync(e);display() end
   end)
   box:HookScript('OnEditFocusLost',function(e)
-   if active==e then active=nil;press=nil;display(nil);if monitor then monitor:Hide() end end
+   if active==e then active=nil;press=nil;display();if monitor then monitor:Hide() end end
   end)
   box:HookScript('OnKeyDown',function(e,key)languageKey(e,key,true)end)
   box:HookScript('OnKeyUp',function(e,key)languageKey(e,key,false)end)
@@ -1391,7 +1447,7 @@ do
   GMMPandaDB.koreanChat=nil
   button=N:Button(A.mini,'한/영',480,-4,54,29,toggle)
   A.mini:SetWidth(538)
-  N:Hint(button,'한/영 전환','대화창에서 한/영 키 또는 오른쪽 Alt로 전환합니다. /reload 또는 /리로드로 UI를 다시 불러옵니다.')
+  N:Hint(button,'한/영 전환','대화창에서 한/영 키 또는 오른쪽 Alt로 전환합니다. 반응이 없으면 숫자 1 왼쪽의 ` 키를 두 번 누르세요. 영문 /reload 또는 한글 /리로드로 UI를 다시 불러옵니다.')
   for i=1,NUM_CHAT_WINDOWS or 10 do watch(_G['ChatFrame'..i..'EditBox'])end
   if ChatEdit_ActivateChat then hooksecurefunc('ChatEdit_ActivateChat',watch)end
  end)
