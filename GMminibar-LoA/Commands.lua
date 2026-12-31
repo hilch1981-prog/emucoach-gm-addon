@@ -9,7 +9,7 @@ A.actions={
  {key='demorph',icon='Interface\\Icons\\Spell_Shadow_Twilight',command='.demorph'},
  {key='waterwalk',icon='Interface\\Icons\\Spell_Frost_WindWalkOn',command='.cheat waterwalk',toggle=true},
  {key='save',icon='Interface\\Icons\\INV_Misc_Book_09',command='.save',self=true},
- {key='revive',icon='Interface\\Icons\\Spell_Holy_Resurrection',command='.revive',named=true},
+ {key='revive',icon='Interface\\Icons\\Spell_Holy_Resurrection',command='.revive',named=true,keepTarget=true,hint='reviveHint'},
  {key='gm',icon='Interface\\Icons\\INV_Misc_Food_54',command='.gm',toggle=true,self=true},
  {key='god',icon='Interface\\Icons\\Spell_Holy_PowerWordShield',command='.cheat god',toggle=true,self=true},
  {key='fly',icon='Interface\\Icons\\Spell_Magic_FeatherFall',command='.gm fly',toggle=true},
@@ -121,8 +121,82 @@ function A:MaxReputation(entry)
  p.selected={};p.note:SetText(self:L('repNote'));p.all:Enable();p.none:Enable()
  p.list:SetData(rows);p:update();p:Show()
 end
+-- EmuCoach has no group revive command. Snapshot the clicked party by GUID,
+-- then recheck each unit immediately before sending its own named command.
+local reviveBatch
+local function reviveUnit(m)
+ if m.party or (m.unit=='target' and UnitGUID('target')~=m.guid)then
+  for i=1,4 do
+   local u='party'..i
+   if UnitGUID(u)==m.guid then return u end
+  end
+ elseif UnitGUID(m.unit)==m.guid then return m.unit end
+end
+local function reviveName(u)
+ if not u or not UnitExists(u) or not UnitIsPlayer(u) or not UnitIsConnected(u) then return end
+ if u=='target' and not UnitIsFriend('player',u)then return end
+ local name,realm=UnitName(u)
+ if realm and realm~='' and realm:gsub('%s','')~=GetRealmName():gsub('%s','')then return end
+ if A:ValidName(name) and name~=UNKNOWNOBJECT and name~=UNKNOWN then return name end
+end
+local function reviveNote(msg,err)
+ local f=A.frames.Utilities
+ if f and f:IsShown()then f.note:SetText(msg)end
+ A:Print(msg,err)
+end
+A:On('PLAYER_LEAVING_WORLD',function()reviveBatch=nil end)
+function A:ReviveAllies(single,mouse)
+ if reviveBatch then reviveNote(self:L('reviveBusy'));return end
+ local queue,seen={},{}
+ local function add(u,party)
+  local name=reviveName(u)
+  if not name or not UnitIsDeadOrGhost(u)then return end
+  local guid=UnitGUID(u)
+  if not guid then return end
+  if seen[guid]then
+   if party then seen[guid].party=true end
+   return
+  end
+  local m={unit=u,guid=guid,name=name,party=party}
+  seen[guid]=m;queue[#queue+1]=m
+ end
+ if not single then add('player')end
+ add('target')
+ if not single then for i=1,4 do add('party'..i,true)end end
+ if #queue==0 then reviveNote(self:L(single and 'reviveSelect' or 'reviveEmpty'),true);return end
+ reviveBatch=queue
+ local function confirm()
+  if reviveBatch~=queue then return end
+  reviveBatch=nil
+  local alive=0
+  for _,m in ipairs(queue)do
+   local u=reviveUnit(m)
+   if reviveName(u)==m.name and not UnitIsDeadOrGhost(u)then alive=alive+1 end
+  end
+  local ok=alive==#queue
+  reviveNote(A:L(ok and 'reviveDone' or 'revivePartial'):format(alive,#queue),not ok)
+ end
+ local function step(i)
+  if reviveBatch~=queue then return end
+  local m=queue[i]
+  local u=reviveUnit(m)
+  if reviveName(u)==m.name and UnitIsDeadOrGhost(u)then
+   A:SendUtility(A.byAction.revive,'.revive '..m.name,mouse)
+  end
+  if i<#queue then A:After(.35,function()step(i+1)end)
+  else A:After(1.5,confirm)end
+ end
+ step(1)
+end
 function A:ExecuteAction(entry,mouse,name)
  if not entry then return end
+ if entry.key=='revive' then
+  if name then
+   if self:ValidName(name)then self:SendUtility(entry,'.revive '..name,mouse)end
+  elseif mouse=='RightButton' and not UnitExists('target')then self:NamePrompt(entry)
+  else self:ReviveAllies(mouse=='RightButton' or mouse=='MiddleButton' or IsShiftKeyDown(),mouse)end
+  return
+ end
  if entry.localMap then self:SetMapReveal(mouse~='RightButton');return end
  if entry.key=='maxRep' then self:MaxReputation(entry);return end
  if mouse=='RightButton' and entry.self then self:Print(self:L('selfOnly'),true);return end
@@ -254,7 +328,7 @@ function A:CreateUtilities()
   for i,b in ipairs(self.cards)do
    b.entry=A.actions[i]
    if b.entry then
-    b.requirePlayer=b.entry.playerRequired or b.entry.creature or b.entry.localMap or b.entry.npc
+    b.requirePlayer=b.entry.keepTarget or b.entry.playerRequired or b.entry.creature or b.entry.localMap or b.entry.npc
     b.clearTarget=b.entry.creature
     b:Show();local r=b.entry;b.icon:SetTexture(r.icon);b.label:SetText(A:L(r.key)..(r.toggle and ' ON/OFF' or ''))
     N:Hint(b,A:L(r.key),r.hint and A:L(r.hint)or r.localMap and A:L('mapRevealHint')or r.maxSkills and A:L('maxSkillsHint')or r.command..'\n'..(r.creature and A:L('respawnHint')or r.self and A:L('selfOnly')or A:L('selfOther')))
@@ -993,7 +1067,7 @@ function A:CreateCommands()
    b.row=r;b.entry=r and r.action
    if r then
     local e=r.action
-    b.requirePlayer=not e or e.playerRequired or e.creature or e.npc
+    b.requirePlayer=not e or e.keepTarget or e.playerRequired or e.creature or e.npc
     b.clearTarget=e and e.creature
     b.label:SetText(r.title);b.rank:SetText(r.rank)
     local mark=r.mode=='group'and '  >'or r.mode=='input'and '  ...'or r.confirm and '  !'or ''

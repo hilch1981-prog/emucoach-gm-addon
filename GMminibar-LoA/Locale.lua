@@ -28,6 +28,13 @@ EN.islandTaxi='Wait for the flight to finish before visiting GM Island.'
 KO.islandTaxi='비행 경로 이용을 마친 뒤 GM의 섬으로 이동하세요.'
 A.locales={enUS=EN,koKR=KO}
 local browserLabels={
+ reviveClick={'GM Lv.5\nClick to revive yourself, your party and the selected ally.\nShift-click for the selected ally only.','GM Lv.5\n클릭  ·  본인, 파티원 전원(봇 포함), 선택한 아군 부활\nShift + 클릭  ·  선택한 아군만 부활'},
+ reviveMini={'Middle-click or a binding with Shift also revives only the selected ally.','휠 클릭 또는 Shift가 포함된 단축키도 선택한 아군만 부활'},
+ reviveSelect={'Select a dead friendly player or bot.','사망한 아군 플레이어나 봇을 선택하세요.'},
+ reviveEmpty={'No dead allies to revive.','부활할 아군이 없습니다.'},
+ reviveBusy={'Checking resurrection.','부활을 확인하고 있습니다.'},
+ reviveDone={'Alive %d/%d','생존 확인 %d/%d명'},
+ revivePartial={'Alive %d/%d. Check GM Lv.5 and the server response.','생존 확인 %d/%d명 · GM Lv.5 권한과 서버 응답을 확인하세요.'},
  recall={'Previous location','이전 위치 복귀'},
  backSteps={'GM Lv.4   %d stops left\nNext stop: %s','GM Lv.4   남은 기록 %d개\n다음 복귀 위치  %s'},
  backEmpty={'No earlier locations saved.','더 이상 복귀할 이전 위치가 없습니다.'},
@@ -179,6 +186,8 @@ local travelText={
  trClassic={'Classic','오리지널'},trBC={'Outland','불타는 성전'},trLK={'Wrath','리치 왕의 분노'},trCata={'Cataclysm','대격변'},trMoP={'Pandaria','판다리아'},
 }
 for key,v in pairs(travelText)do EN[key]=v[1];KO[key]=v[2]end
+EN.reviveHint=EN.reviveClick..'\nRight-click for the selected ally only or enter a name without a target.'
+KO.reviveHint=KO.reviveClick..'\n우클릭  ·  선택한 아군만 부활, 대상이 없으면 이름 입력'
 function A:L(key)
  local code=GMMPandaDB and GMMPandaDB.locale or 'auto';if code=='auto' then code=GetLocale() end
  return (self.locales[code] and self.locales[code][key]) or EN[key] or key
