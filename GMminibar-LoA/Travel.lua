@@ -67,6 +67,7 @@ local function nextStep(log,here)
  return i,steps[i]
 end
 local flight,gate
+function A:EntryBusy()return gate~=nil end
 local function status(key,notify)
  local text=A:L(key)
  local f=A.frames.Travel
@@ -256,11 +257,13 @@ end)
 A:On('PLAYER_LOGOUT',function()restore(gate)end)
 local function directRequest(send,p)
  local key=owner()
+ if A.ViewBusy and A:ViewBusy()then endParty(p);status('trCheck');return end
  if not key or gate or GMMPandaDB.entryRestore and GMMPandaDB.entryRestore[key]then endParty(p);status('trFailed',true);return end
  local g={phase='query',owner=key,send=send,party=p}
  gate=g;status('trCheck')
  A:After(5,function()
-  if gate==g and g.phase~='moving' and g.phase~='restore'then abort(g)end
+  if gate==g and g.phase=='query'then gate=nil;endParty(g.party);status('staffViewLimit',true)
+  elseif gate==g and g.phase~='moving' and g.phase~='restore'then abort(g)end
  end)
  A:After(15,function()if gate==g then restore(g)end end)
  SendChatMessage('.gm','SAY')

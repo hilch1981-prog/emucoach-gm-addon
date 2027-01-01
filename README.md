@@ -87,3 +87,9 @@
 릴리즈에 있는 `EmuCoach-8.1.update`는 런처가 확인하는 서명된 배포 정보입니다. 수동 다운로드 시 `SHA256SUMS.txt`로 ZIP의 SHA-256을 비교할 수 있습니다. GitHub 하단의 **Source code** 압축본에는 저장소 폴더가 한 단계 더 들어 있습니다.
 
 [봇 대화 · Bot Chat KR](https://github.com/hilch1981-prog/emucoach-botchat-kr/releases/latest)　·　[판다리아 통합 한글 패치](https://github.com/hilch1981-prog/emucoach-korean-patch/releases/latest)
+
+### 1.2.8 일반 시야와 관리자 시야
+
+판다리아 런처 3.9.13에서 시야 제한을 적용한 월드는 GM 7등급으로 일반 시야에서 플레이합니다. 관리자 시야와 은신, 경로 표시, GM 모드로 던전 입장 조건을 해제하는 기능에는 8등급 이상이 필요합니다. 보통의 던전 입구 이동과 GM 비행은 그대로 사용할 수 있습니다. 기존 서버가 허용하는 등급은 해당 서버의 명령 설정을 따릅니다.
+
+관리자 시야 버튼은 현재 모드를 먼저 확인합니다. 서버 응답이 없으면 전환 명령을 보내지 않으며, 전환 후에도 확인 응답을 받았을 때만 결과를 표시합니다.
