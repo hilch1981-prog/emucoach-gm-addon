@@ -156,7 +156,13 @@ local questLabels={
 }
 for key,v in pairs(questLabels)do EN[key]=v[1];KO[key]=v[2]end
 local travelText={
- trField={'Field','필드'},trFlight={'Flight','비행 지점'},trDungeon={'5-player','5인 던전'},
+ trField={'Field','필드'},trFlight={'Hubs','마을·거점'},
+ trLevel={'Leveling','추천 사냥터'},trSpecial={'Quests','특수 퀘스트'},trPvP={'PvP','PvP'},
+ trArena={'Arena quests','투기장 퀘스트'},trIsles={'Islands','섬 지역'},trTemple={'Temple','사원'},
+ trFront={'War camps','전쟁 거점'},trOutdoor={'World PvP','야외 PvP'},trAttack={'Enemy cities','대도시 침공'},
+ trClosed={'Unavailable','이동 제한'},trSea={'Vashj’ir outdoor travel is disabled on EmuCoach 8.1.','EmuCoach 8.1에서 바쉬르 야외 지역 이동이 제한됩니다.'},
+ trDanger={'Hostile city! Click again within 5 seconds to travel.','적대 도시입니다. 이동하려면 5초 안에 같은 곳을 다시 클릭하세요.'},
+ trInRange={'My level','적정 레벨만'},trHubSearch={'Flight village outpost','비행 지점 마을 거점'},trDungeon={'5-player','5인 던전'},
  trMine={'My faction + neutral','내 진영 + 중립'},trUnknown={'Unverified','미확인'},
  trAll={'All destinations','전체 검색'},trLand={'Continent','대륙·권역'},trOther={'Other','기타 지역'},
  trExpansion={'Expansion','확장팩'},trFav={'Favorites','즐겨찾기'},trPlace={'%d places','%d곳'},
