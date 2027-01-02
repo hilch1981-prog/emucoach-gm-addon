@@ -1,15 +1,46 @@
 local A=GMMPanda;local N=A.UI
-function A:ProfessionState(skill)
- if GetProfessions and GetProfessionInfo then
-  local indices={GetProfessions()}
-  for i=1,6 do local idx=indices[i]
-   if idx then
-    local name,icon,rank,maxRank,_,_,skillID=GetProfessionInfo(idx)
-    if skillID==skill then return rank or 0,maxRank or 0,name,icon end
+-- GetProfessions only lists two primary professions. Use a fresh snapshot
+-- per click or refresh. A known rank spell proves a tier, never its points.
+function A:ProfessionSnapshot()
+ local slots={}
+ if not GetProfessions or not GetProfessionInfo then return slots end
+ local indices={GetProfessions()}
+ for i=1,6 do
+  local idx=indices[i]
+  if idx then
+   local name,icon,rank,cap,_,_,id=GetProfessionInfo(idx)
+   if id and type(cap)=='number' and cap>0 then
+    slots[id]={rank=type(rank)=='number' and rank>0 and rank or nil,cap=cap,name=name,icon=icon}
+   end
+  end
+ end
+ return slots
+end
+function A:ProfessionState(skill,slots)
+ local p=type(skill)=='table' and skill
+ local id=p and p.id or skill
+ local current=(slots or self:ProfessionSnapshot())[id]
+ if current then return current.rank,current.cap,current.name,current.icon end
+ if not p then
+  for _,v in ipairs(self.data.professions or {})do if v.id==id then p=v;break end end
+ end
+ if p then
+  for i=#p.tiers,1,-1 do
+   local tier=p.tiers[i]
+   if tier.id and not tier.skillOnly and self:Known(tier.id)then
+    return nil,tier.cap,self:DataName(p),p.icon
    end
   end
  end
  return 0,0
+end
+local function describe(rank,cap)
+ return cap>0 and ((rank or '?')..' / '..cap) or A:L('unlearned')
+end
+local function selfRequest(f,command,unknown)
+ if not UnitIsUnit('target','player')then f.feedback:SetText(A:L('selfTargetFail'));return end
+ local sent=A:Send(command)
+ f.feedback:SetText(A:L(not sent and 'skillNotSent' or unknown and 'skillPending' or 'pending'))
 end
 -- Retain expanded recipe tables only for the profession being browsed.
 function A:DecodeRecipes(p)
@@ -29,7 +60,7 @@ function A:CreateProfessions()
  for i,p in ipairs(self.data.professions)do options[i]={value=p,label=A:DataName(p)}end
  f.professionDrop=N:DropDown(f,125,-12,211,options,function(p)
   if p then f.profession=p;f.selected=nil;f.feedback:SetText('');f.materials:SetText('');f:Refresh()end
- end,14)
+ end,#options)
  N:Hint(f.professionDrop,self:L('professions'),self:L('professionHint'))
  f.skillState=N:Text(f,'',348,-19,177,true)
  f.recipePanel=CreateFrame('Frame',nil,f);f.recipePanel:SetPoint('TOPLEFT',14,-45);f.recipePanel:SetSize(284,554);N:Panel(f.recipePanel,true)
@@ -52,13 +83,16 @@ function A:CreateProfessions()
    local rank,cap=A:ProfessionState(f.profession.id)
    local prev=f.profession.tiers[i-1]
    if cap>=t.cap or (prev and cap<prev.cap)then return end
-   if t.skillOnly then A:Send('.setskill '..f.profession.id..' '..math.max(1,rank)..' '..t.cap)
-   else A:Send('.learn '..t.id)end
-   f.feedback:SetText(A:L('pending'))
+   if t.skillOnly then
+    if not rank or rank<1 then return end
+    selfRequest(f,'.setskill '..f.profession.id..' '..rank..' '..t.cap)
+   else selfRequest(f,'.learn '..t.id)end
   end)
   self:SecureAction(max,function()
    local rank,cap=A:ProfessionState(f.profession.id)
-   if max.tier and cap==max.tier.cap and rank<cap then A:Send('.setskill '..f.profession.id..' '..cap..' '..cap);f.feedback:SetText(A:L('pending'))end
+   if max.tier and cap==max.tier.cap and (not rank or rank<cap)then
+    selfRequest(f,'.setskill '..f.profession.id..' '..cap..' '..cap,not rank)
+   end
   end)
   f.tiers[i]={label=label,learn=b,max=max}
  end
@@ -90,19 +124,20 @@ function A:CreateProfessions()
  end
  function f:Refresh()
   if A:Combat()then return end
-  local p=self.profession;local rank,cap=A:ProfessionState(p.id)
-  self.skillName:SetText(A:DataName(p));self.skillState:SetText(A:L('liveSkill')..': '..rank..' / '..cap)
+  local slots=A:ProfessionSnapshot()
+  local p=self.profession;local rank,cap=A:ProfessionState(p,slots)
+  self.skillName:SetText(A:DataName(p));self.skillState:SetText(A:L('liveSkill')..': '..describe(rank,cap))
   for _,option in ipairs(options)do
-   local r,c=A:ProfessionState(option.value.id)
-   option.label=A:DataName(option.value)..'  '..(c>0 and (r..'/'..c)or A:L('unlearned'))
+   local r,c=A:ProfessionState(option.value,slots)
+   option.label=A:DataName(option.value)..'  '..describe(r,c)
   end
   self.professionDrop:SetValue(p,true)
   for i,t in ipairs(self.tiers)do
    local tier=p.tiers[i];t.learn.tier=tier;t.max.tier=tier
    if tier then
-    t.label:Show();t.learn:Show();t.max:Show();t.label:SetText((cap>=tier.cap and '|cff5ee799'or '|cffffd200')..A:L('skillTier'..i)..'|r\n'..(cap>=tier.cap and math.min(rank,tier.cap)or 0)..' / '..tier.cap)
+    t.label:Show();t.learn:Show();t.max:Show();t.label:SetText((cap>=tier.cap and '|cff5ee799'or '|cffffd200')..A:L('skillTier'..i)..'|r\n'..(cap>=tier.cap and (rank and math.min(rank,tier.cap) or '?')or 0)..' / '..tier.cap)
     t.learn:SetText(A:L(cap>=tier.cap and 'learned'or 'train'))
-    A:SetSecureEnabled(t.learn,cap<tier.cap and (i==1 or cap>=p.tiers[i-1].cap));A:SetSecureEnabled(t.max,cap==tier.cap and rank<cap)
+    A:SetSecureEnabled(t.learn,cap<tier.cap and (not tier.skillOnly or rank and rank>0) and (i==1 or cap>=p.tiers[i-1].cap));A:SetSecureEnabled(t.max,cap==tier.cap and (not rank or rank<cap))
    elseif not A:Combat()then t.label:Hide();t.learn:Hide();t.max:Hide()end
   end
   local q=A:Trim(self.search:GetText()):lower();local rows={}

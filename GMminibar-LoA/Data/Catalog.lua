@@ -8,7 +8,7 @@ A.packs={
  Items=function(d)return d.items and #d.items>0 and d.itemFilters and #d.itemFilters==#d.items and d.itemGroups and #d.itemGroups>100 end,
  Spells=function(d)return d.spells and #d.spells>0 and d.playerRefs and #d.playerRefs>0 and d.playerSpellClasses and d.playerSpellClasses[12294]==1 end,
  Travel=function(d)return d.travel and #d.travel>300 and d.travelRegions and d.travelRegions['taxi:43'] and d.entrances end,
- Professions=function(d)return d.professions and #d.professions==14 and type(d.professions[1].recipes)=='string'end,
+ Professions=function(d)return d.professions and #d.professions==15 and type(d.professions[1].recipes)=='string'end,
  Quests=function(d)return d.questGivers and d.questGivers[54] and d.questSpawns and d.questObjectives and d.questObjectives[30057]=='251604:0:57408:1:0'end,
 }
 local loaded,reported={},{}

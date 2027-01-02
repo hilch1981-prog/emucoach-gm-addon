@@ -271,12 +271,22 @@ function A:MaximizeLearnedSkills(entry)
  if self:Combat()then self:Print(self:L('combat'),true);return end
  if not UnitIsUnit('target','player')then self:Print(self:L('selfTargetFail'),true);return end
  if not self:RequireData('Professions')then return end
- local count=0
+ local slots=self:ProfessionSnapshot()
+ local count,unknown,failed=0,false,false
  for _,p in ipairs(self.data.professions)do
-  local rank,cap=self:ProfessionState(p.id)
-  if cap>0 and rank<cap then self:SendUtility(entry,'.setskill '..p.id..' '..cap..' '..cap,'LeftButton');count=count+1 end
+  local rank,cap=self:ProfessionState(p,slots)
+  if cap>0 and (not rank or rank<cap)then
+   if not UnitIsUnit('target','player')then failed=true;break end
+   if not rank then unknown=true end
+   if self:SendUtility(entry,'.setskill '..p.id..' '..cap..' '..cap,'LeftButton')then count=count+1
+   else failed=true;break end
+  end
  end
- if count==0 then self:Print(self:L('skillsAlreadyMax'));if self.frames.Utilities then self.frames.Utilities.note:SetText(self:L('skillsAlreadyMax'))end end
+ local key=failed and 'skillNotSent' or unknown and 'skillPending' or count==0 and 'skillCheck'
+ if key then
+  self:Print(self:L(key),failed)
+  if self.frames.Utilities then self.frames.Utilities.note:SetText(self:L(key))end
+ end
 end
 function A:SendUtility(entry,command,mouse)
  local record={key=entry.key,command=command,mouse=mouse,time=time(),version=self.version,replies={},status='sent'}

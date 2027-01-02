@@ -2044,6 +2044,7 @@ GMMPanda.data.professions={
 114780	Transmute: Living Steel	변환식: 살아있는 강철	605		72095:6
 130326	Riddle of Steel	강철의 수수께끼	605		72095:3,76061:3
 ]==]},
+{id=182,name="Herbalism",ko="약초채집",icon="INTERFACE\\ICONS\\TRADE_HERBALISM",tiers={{id=2366,step=1,cap=75,level=0},{id=2368,step=2,cap=150,level=0},{id=3570,step=3,cap=225,level=0},{id=11993,step=4,cap=300,level=0},{id=28695,step=5,cap=375,level=0},{id=50300,step=6,cap=450,level=0},{id=74519,step=7,cap=525,level=0},{id=110413,step=8,cap=600,level=0}},recipes=""},
 {id=185,name="Cooking",ko="요리",icon="INTERFACE\\ICONS\\INV_MISC_FOOD_15",tiers={{id=2550,step=1,cap=75,level=0},{id=3102,step=2,cap=150,level=0},{id=3413,step=3,cap=225,level=0},{id=18260,step=4,cap=300,level=0},{id=33359,step=5,cap=375,level=0},{id=51296,step=6,cap=450,level=0},{id=88053,step=7,cap=525,level=0},{id=104381,step=8,cap=600,level=0}},recipes=[==[
 818	Cooking Fire	요리용 모닥불	1		
 37836	Spice Bread	양념빵	30		30817:1,2678:1
